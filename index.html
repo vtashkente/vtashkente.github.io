@@ -68,6 +68,17 @@
   --scrim:rgba(0,0,0,.6);
   --g1:#000;--g2:#000;--g3:#000;--t1:transparent;--t2:transparent;--t3:transparent;--grain:.05;
 }
+/* пустынная: песок и терракота */
+:root[data-theme="desert"]{
+  --bg:#EFE0C6;--bg2:#EFE0C6;--ink:#3A2415;
+  --bg-rgb:239,224,198;--ink-rgb:58,36,21;--accent-rgb:180,83,31;
+  --muted:rgba(58,36,21,.66);--faint:rgba(58,36,21,.46);
+  --line:rgba(58,36,21,.18);--line2:rgba(58,36,21,.34);
+  --gold:#B4531F;--gold2:#8C3D14;--rose:#C97B45;--accent-2:#D98A4B;--btn-ink:#FBF3E4;
+  --glass:rgba(246,236,217,.68);--panel:rgba(247,238,221,.97);--panel2:rgba(247,238,221,.86);
+  --scrim:rgba(58,36,21,.32);
+  --g1:#EFE0C6;--g2:#EAD9BC;--g3:#F3E6CF;--t1:rgba(201,123,69,.14);--t2:rgba(180,83,31,.10);--t3:rgba(140,61,20,.08);--grain:.03;
+}
 /* как на устройстве */
 @media(prefers-color-scheme:light){
   :root:not([data-theme]){
@@ -471,10 +482,11 @@ html{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
       <button class="sw themebtn" id="themeBtn" aria-pressed="false" title="Тема"><i class="dot2"></i><span>тема</span></button>
       <div class="themebox glass" id="themeBox" role="menu" aria-label="Тема оформления">
         <span class="lbl">тема</span>
-        <button data-t="auto" role="menuitem" aria-pressed="true"><span>как на устройстве</span><i></i></button>
+        <button data-t="marta" role="menuitem" aria-pressed="true"><span>фирменная</span><i></i></button>
+        <button data-t="desert" role="menuitem" aria-pressed="false"><span>пустынная</span><i></i></button>
         <button data-t="light" role="menuitem" aria-pressed="false"><span>белая</span><i></i></button>
         <button data-t="dark" role="menuitem" aria-pressed="false"><span>чёрная</span><i></i></button>
-        <button data-t="marta" role="menuitem" aria-pressed="false"><span>фирменная</span><i></i></button>
+        <button data-t="auto" role="menuitem" aria-pressed="false"><span>как на устройстве</span><i></i></button>
       </div>
     </div>
     <button class="sw" id="lgBtn" aria-pressed="false" title="Жидкое стекло"><b></b>liquid glass</button>
@@ -1414,8 +1426,8 @@ function cycleStatus(id){
 }
 
 /* темы: белая / чёрная / фирменная, по умолчанию как на устройстве */
-const THEMES={marta:{line:'#C0703F',meta:'#0A0806'},light:{line:'#000000',meta:'#ffffff'},dark:{line:'#ffffff',meta:'#000000'}};
-let themePref=localStorage.getItem('ovt_theme')||'auto';
+const THEMES={marta:{line:'#C0703F',meta:'#0A0806'},desert:{line:'#9A6134',meta:'#EFE0C6'},light:{line:'#000000',meta:'#ffffff'},dark:{line:'#ffffff',meta:'#000000'}};
+let themePref=localStorage.getItem('ovt_theme')||'marta';
 const mqDark=matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
   const t=themePref==='auto'?(mqDark.matches?'dark':'light'):themePref;
