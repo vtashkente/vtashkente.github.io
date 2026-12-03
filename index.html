@@ -291,7 +291,8 @@ footer{position:relative;padding:clamp(40px,8vh,90px) clamp(18px,5vw,72px) 26px;
 /* модалка */
 .modal{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;pointer-events:none;transition:.35s}
 .modal.on{opacity:1;pointer-events:auto}
-.modal .card{width:min(470px,100%);max-height:88svh;overflow:auto;padding:24px 22px}
+.modal .card{width:min(470px,100%);max-height:90svh;overflow:auto;padding:24px 22px 18px;overscroll-behavior:contain}
+.modal .card .submit{position:sticky;bottom:-4px;z-index:3;box-shadow:0 -20px 24px -14px rgba(10,7,8,.96)}
 .modal h4{font-family:'Cormorant',serif;font-weight:400;font-size:24px;margin:0 0 4px}
 .modal .sum{font-size:11.5px;color:var(--faint);line-height:1.7;margin-bottom:16px}
 .ok{text-align:center;padding:12px 0 4px}
@@ -1102,6 +1103,14 @@ const orderTxt=()=>money(shopTotal());
 const preSum=()=>Math.round(shopTotal()/2);
 const itemTxt=i=>`${i.name} × ${i.qty} — ${money(i.price*i.qty)}`;
 
+/* доставка: тарифы из карточки в Яндекс Еде (мин. заказ 1999 ₽) */
+const DELIV_MIN=1999;
+let mode='pickup';
+const delivCost=sum=>sum>=4999?199:sum>=3999?349:sum>=2999?399:sum>=DELIV_MIN?499:0;
+const delivOk=()=>shopTotal()>=DELIV_MIN;
+const payAmount=()=>mode==='courier'?Math.round((shopTotal()+delivCost(shopTotal()))/2):Math.round(shopTotal()/2);
+const grandTotal=()=>mode==='courier'?shopTotal()+delivCost(shopTotal()):shopTotal();
+
 function setFlavor(i){
   const f=FLAVORS[i]||FLAVORS[0];
   document.documentElement.style.setProperty('--glaze',f.color);
@@ -1161,18 +1170,28 @@ $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal();};
 
 $('#checkoutBtn').onclick=()=>{
   if(!cart.length)return;
-  payMethod='СБП';
+  payMethod='СБП'; mode='pickup';
   openModal(`
     <h4>Оформить заказ</h4>
-    <div class="sum">${cart.map(itemTxt).join('<br>')}<br><b style="color:var(--ink)">Итого ${orderTxt()}</b></div>
+    <div class="sum" id="sumBox"></div>
     <div class="grp"><label>Как вас зовут</label><input class="fld" id="fName" placeholder="Имя" autocomplete="name"></div>
     <div class="grp"><label>Телефон или Telegram</label><input class="fld" id="fPhone" placeholder="+7 ... или @ник" autocomplete="tel"></div>
-    <div class="grp"><label>Когда забрать</label><input class="fld" id="fNote" placeholder="сегодня до 21:00 / дата и время"></div>
+    <div class="grp"><label>Как получить</label>
+      <div class="chips" id="getMode">
+        <button data-g="pickup" aria-pressed="true">самовывоз</button>
+        <button data-g="courier" aria-pressed="false">доставка</button>
+      </div>
+      <div id="addrBox" style="display:none;margin-top:10px">
+        <input class="fld" id="fAddr" placeholder="адрес: улица, дом, квартира">
+      </div>
+      <div class="note" id="delivNote" style="margin-top:8px">Самовывоз: Радужная 8, ежедневно 09:00–21:00 — бесплатно.</div>
+    </div>
+    <div class="grp"><label>Когда забрать / привезти</label><input class="fld" id="fNote" placeholder="сегодня до 21:00 / дата и время"></div>
     <div class="grp"><label>Оплата</label>
       <div class="pay" id="payBox">
-        <label class="on"><input type="radio" name="pay" value="pre" checked>Предоплата 50 %<b>${money(preSum())}</b></label>
+        <label class="on"><input type="radio" name="pay" value="pre" checked>Предоплата 50 %<b id="preVal">—</b></label>
       </div>
-      <div class="note" style="margin-top:8px">Предоплата всегда 50 % — она бронирует заказ. Остаток <b style="color:var(--gold);font-weight:400">${money(shopTotal()-preSum())}</b> платите при получении — наличными или картой.</div>
+      <div class="note" id="payNote" style="margin-top:8px"></div>
     </div>
     <div class="grp"><label>Чем перевести предоплату</label>
       <div class="chips" id="payMethod">
@@ -1184,6 +1203,29 @@ $('#checkoutBtn').onclick=()=>{
     <button class="submit" id="sendBtn" style="margin-top:14px">Отправить заявку</button>
     <div class="note">Пришлём реквизиты для предоплаты в ответном сообщении. Заявка без оплаты ничего не бронирует.</div>`);
 
+  function draw(){
+    const sum=shopTotal(), dc=mode==='courier'?delivCost(sum):0;
+    $('#sumBox').innerHTML=cart.map(itemTxt).join('<br>')
+      +(mode==='courier'?`<br>доставка — ${dc?money(dc):'не считается (мин. заказ)'}`:'')
+      +`<br><b style="color:var(--ink)">Итого ${money(sum+dc)}</b>`;
+    $('#preVal').textContent=money(payAmount());
+    $('#payNote').innerHTML=`Предоплата всегда 50 % — она бронирует заказ. Остаток <b style="color:var(--gold);font-weight:400">${money(sum+dc-payAmount())}</b> платите при получении — наличными или картой.`;
+    $('#addrBox').style.display=mode==='courier'?'block':'none';
+    $('#delivNote').innerHTML=mode==='courier'
+      ? (sum<DELIV_MIN
+          ? `Доставка — от ${money(DELIV_MIN)} (минимальный заказ). Добавьте ещё на ${money(DELIV_MIN-sum)} или выберите самовывоз.`
+          : `Доставка ${money(dc)} по Московскому и соседним районам. Если адрес вне зоны — напишем и предложим курьера или самовывоз.`)
+      : 'Самовывоз: Радужная 8, ежедневно 09:00–21:00 — бесплатно.';
+    $('#sendBtn').disabled=mode==='courier'&&sum<DELIV_MIN;
+  }
+  draw();
+
+  $$('#getMode button').forEach(b=>b.onclick=()=>{
+    $$('#getMode button').forEach(x=>x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+    mode=b.dataset.g; draw();
+    if(mode==='courier')setTimeout(()=>$('#fAddr')&&$('#fAddr').focus(),80);
+  });
   $$('#payMethod button').forEach(b=>b.onclick=()=>{
     $$('#payMethod button').forEach(x=>x.setAttribute('aria-pressed','false'));
     b.setAttribute('aria-pressed','true');
@@ -1195,10 +1237,17 @@ $('#checkoutBtn').onclick=()=>{
 async function sendOrder(){
   const name=$('#fName').value.trim(), phone=$('#fPhone').value.trim(), note=$('#fNote').value.trim();
   const okPhone=phone.replace(/[^\d]/g,'').length>=10||/^@\w{3,}/.test(phone);
+  const addr=$('#fAddr')?$('#fAddr').value.trim():'';
   if(name.length<2||!okPhone){$('#fErr').classList.add('on');return;}
+  if(mode==='courier'&&(addr.length<6||!delivOk())){
+    $('#fErr').textContent=addr.length<6?'Укажите адрес доставки полностью':'Доставка от 1999 ₽ — добавьте позиции или выберите самовывоз';
+    $('#fErr').classList.add('on');return;}
+  const dc=mode==='courier'?delivCost(shopTotal()):0;
   const order={id:'ord_'+Date.now().toString(36),created:new Date().toISOString(),
-    name,phone,note,items:cart,total:shopTotal(),totalTxt:orderTxt(),
-    payment:{mode:'pre',label:'предоплата 50 %',method:payMethod,amount:preSum()},
+    name,phone,note,items:cart,total:shopTotal()+dc,
+    totalTxt:money(shopTotal()+dc)+(dc?` (вкл. доставку ${money(dc)})`:''),
+    delivery:{mode,label:mode==='courier'?'доставка':'самовывоз',address:addr,cost:dc},
+    payment:{mode:'pre',label:'предоплата 50 %',method:payMethod,amount:payAmount()},
     status:'new'};
   $('#sendBtn').disabled=true;$('#sendBtn').textContent='Отправляем…';
   let sent=false;
@@ -1209,7 +1258,7 @@ async function sendOrder(){
         headers:{'Content-Type':'application/json',apikey:CFG.supabaseKey,
           Authorization:'Bearer '+CFG.supabaseKey,Prefer:'return=minimal'},
         body:JSON.stringify({client_name:order.name,client_contact:order.phone,comment:order.note,
-          items:order.items,total:order.total,payment:order.payment,status:'new'})
+          items:order.items,total:order.total,payment:order.payment,delivery:order.delivery,status:'new'})
       });
       sent=r.ok;
     }catch(e){}
@@ -1219,7 +1268,7 @@ async function sendOrder(){
   cart=[];saveCart();closeDrawer();
   openModal(`<div class="ok"><div class="tick">✦</div>
     <h4>Заявка принята</h4>
-    <div class="sum" style="margin-top:8px">${sent?'Заказ ушёл в панель.':'Заказ сохранён (демо-режим).'} Мы напишем на ${phone} в течение дня: подтвердим заказ и пришлём реквизиты для оплаты.<br><br>К предоплате: ${money(order.payment.amount)} · ${payMethod}</div>
+    <div class="sum" style="margin-top:8px">${sent?'Заказ ушёл в панель.':'Заказ сохранён (демо-режим).'} Мы напишем на ${phone} в течение дня: подтвердим заказ и пришлём реквизиты для оплаты.<br><br>${mode==='courier'?`Доставка: ${addr} · ${money(dc)}.`:'Самовывоз: Радужная 8.'} К предоплате: ${money(order.payment.amount)} · ${payMethod}</div>
     <button class="submit" style="margin-top:8px" onclick="document.getElementById('modal').classList.remove('on')">Хорошо</button></div>`);
 }
 
@@ -1260,7 +1309,7 @@ function renderAdmin(){
       <td>${new Date(o.created).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>
       <td><strong style="font-weight:400">${o.name}</strong><small>${o.phone}</small>${o.note?`<small style="color:var(--muted)">${o.note}</small>`:''}</td>
       <td>${o.items.map(i=>`${i.name} × ${i.qty}<small>${money(i.price*i.qty)}</small>`).join('')}</td>
-      <td>${o.totalTxt||(o.total?money(o.total):'—')}${o.payment?`<small>${o.payment.label} · ${o.payment.method}${o.payment.amount?' · '+money(o.payment.amount):''}</small>`:''}</td>
+      <td>${o.totalTxt||(o.total?money(o.total):'—')}${o.delivery?`<small>${o.delivery.label}${o.delivery.address?' · '+o.delivery.address:''}${o.delivery.cost?' · '+money(o.delivery.cost):''}</small>`:''}${o.payment?`<small>${o.payment.label} · ${o.payment.method}${o.payment.amount?' · '+money(o.payment.amount):''}</small>`:''}</td>
       <td><button class="st ${o.status==='done'?'done':o.status==='work'?'work':''}" data-id="${o.id}">${o.status==='done'?'готов':o.status==='work'?'в работе':'новый'}</button></td>
       <td><button class="del" data-del="${o.id}" style="font-size:10px;color:var(--faint)">удалить</button></td>
     </tr>`).join('')}</tbody></table>`;
