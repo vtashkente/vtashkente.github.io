@@ -1196,6 +1196,7 @@ const FLAVORS=[
 const KG=CFG.pricePerKg||0;
 let cart=JSON.parse(localStorage.getItem('ovt_cart')||'[]');
 let payMethod='СБП';
+let payMode='pre';
 
 const fmtDate=d=>{const p=(d||'').split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0]}`:d;};
 const shopTotal=()=>cart.reduce((s,i)=>s+i.price*i.qty,0);
@@ -1209,7 +1210,8 @@ const DELIV_MIN=0;
 let mode='pickup';
 const delivCost=sum=>0;
 const delivOk=()=>true;
-const payAmount=()=>mode==='courier'?Math.round((shopTotal()+delivCost(shopTotal()))/2):Math.round(shopTotal()/2);
+const payFull=()=>shopTotal()+(mode==='courier'?delivCost(shopTotal()):0);
+const payAmount=()=>payMode==='full'?payFull():Math.round(payFull()/2);
 const grandTotal=()=>mode==='courier'?shopTotal()+delivCost(shopTotal()):shopTotal();
 
 function setFlavor(i){
@@ -1270,7 +1272,7 @@ $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal();};
 
 $('#checkoutBtn').onclick=()=>{
   if(!cart.length)return;
-  payMethod='СБП'; mode='pickup';
+  payMethod='СБП'; mode='pickup'; payMode='pre';
   openModal(`
     <h4>Оформить заказ</h4>
     <div class="sum" id="sumBox"></div>
@@ -1289,11 +1291,12 @@ $('#checkoutBtn').onclick=()=>{
     <div class="grp"><label>Когда нужно</label><input class="fld" id="fNote" placeholder="сегодня к 19:00 / дата и время"></div>
     <div class="grp"><label>Оплата</label>
       <div class="pay" id="payBox">
-        <label class="on"><input type="radio" name="pay" value="pre" checked>Предоплата 50 %<b id="preVal">—</b></label>
+        <label class="on" id="payPre"><input type="radio" name="pay" value="pre" checked>Предоплата 50 %<b id="preVal">—</b></label>
+        <label id="payFullLbl"><input type="radio" name="pay" value="full">Оплата 100 %<b id="fullVal">—</b></label>
       </div>
       <div class="note" id="payNote" style="margin-top:8px"></div>
     </div>
-    <div class="grp"><label>Чем перевести предоплату</label>
+    <div class="grp"><label id="payMethodLbl">Чем перевести предоплату</label>
       <div class="chips" id="payMethod">
         <button data-m="СБП" aria-pressed="true">СБП</button>
         <button data-m="Перевод на карту" aria-pressed="false">перевод на карту</button>
@@ -1301,15 +1304,19 @@ $('#checkoutBtn').onclick=()=>{
     </div>
     <div class="err" id="fErr">Укажите имя и телефон</div>
     <button class="submit" id="sendBtn" style="margin-top:14px">Отправить заявку</button>
-    <div class="note">Напишем, куда перевести предоплату. Без неё заказ не готовим.</div>`);
+    <div class="note">Напишем, куда перевести деньги. Без оплаты или предоплаты заказ не готовим.</div>`);
 
   function draw(){
     const sum=shopTotal(), dc=mode==='courier'?delivCost(sum):0;
     $('#sumBox').innerHTML=cart.map(itemTxt).join('<br>')
       +(mode==='courier'?`<br>доставка — ${dc?money(dc):'не считается (мин. заказ)'}`:'')
       +`<br><b style="color:var(--ink)">Итого ${money(sum+dc)}</b>`;
-    $('#preVal').textContent=money(payAmount());
-    $('#payNote').innerHTML=`Сейчас 50 %, это <b style="color:var(--gold);font-weight:400">${money(payAmount())}</b>. Остальное — когда заберёте: наличными или картой.`;
+    $('#preVal').textContent=money(Math.round(payFull()/2));
+    $('#fullVal').textContent=money(payFull());
+    $('#payMethodLbl').textContent=payMode==='full'?'Чем оплатить':'Чем перевести предоплату';
+    $('#payNote').innerHTML=payMode==='full'
+      ? `Оплата полностью, это <b style="color:var(--gold);font-weight:400">${money(payFull())}</b>. Ничего доплачивать при получении не нужно.`
+      : `Сейчас 50 %, это <b style="color:var(--gold);font-weight:400">${money(Math.round(payFull()/2))}</b>. Остальное — когда заберёте: наличными или картой.`;
     $('#addrBox').style.display=mode==='courier'?'block':'none';
     $('#delivNote').innerHTML=mode==='courier'
       ? (sum<DELIV_MIN
@@ -1325,6 +1332,12 @@ $('#checkoutBtn').onclick=()=>{
     b.setAttribute('aria-pressed','true');
     mode=b.dataset.g; draw();
     if(mode==='courier')setTimeout(()=>$('#fAddr')&&$('#fAddr').focus(),80);
+  });
+  $$('#payBox input[name=pay]').forEach(r=>r.onchange=()=>{
+    payMode=r.value;
+    $$('#payBox label').forEach(l=>l.classList.remove('on'));
+    (payMode==='full'?$('#payFullLbl'):$('#payPre')).classList.add('on');
+    draw();
   });
   $$('#payMethod button').forEach(b=>b.onclick=()=>{
     $$('#payMethod button').forEach(x=>x.setAttribute('aria-pressed','false'));
@@ -1347,7 +1360,7 @@ async function sendOrder(){
     name,phone,note,items:cart,total:shopTotal()+dc,
     totalTxt:money(shopTotal()+dc)+(dc?` (вкл. доставку ${money(dc)})`:''),
     delivery:{mode,label:mode==='courier'?'доставка':'самовывоз',address:addr,cost:dc},
-    payment:{mode:'pre',label:'предоплата 50 %',method:payMethod,amount:payAmount()},
+    payment:{mode:payMode,label:payMode==='full'?'оплата 100 %':'предоплата 50 %',method:payMethod,amount:payAmount()},
     status:'new'};
   $('#sendBtn').disabled=true;$('#sendBtn').textContent='Отправляем…';
   let sent=false;
@@ -1368,7 +1381,7 @@ async function sendOrder(){
   cart=[];saveCart();closeDrawer();
   openModal(`<div class="ok"><div class="tick">✦</div>
     <h4>Заявка принята</h4>
-    <div class="sum" style="margin-top:8px">${sent?'Заказ ушёл в панель.':'Заказ сохранён (демо-режим).'} Напишем на ${phone}: подтвердим заказ и скажем, куда перевести предоплату.<br><br>${mode==='courier'?`Доставка: ${addr} · ${money(dc)}.`:'Самовывоз: Шарикоподшипниковская 11с7.'} К предоплате: ${money(order.payment.amount)} · ${payMethod}</div>
+    <div class="sum" style="margin-top:8px">${sent?'Заказ ушёл в панель.':'Заказ сохранён (демо-режим).'} Напишем на ${phone}: подтвердим заказ и скажем, куда перевести ${payMode==='full'?'оплату':'предоплату'}.<br><br>${mode==='courier'?`Доставка: ${addr} · ${money(dc)}.`:'Самовывоз: Шарикоподшипниковская 11с7.'} ${payMode==='full'?`К оплате: ${money(order.payment.amount)} · ${payMethod}`:`К предоплате: ${money(order.payment.amount)} · ${payMethod}, остальное при получении`}</div>
     <button class="submit" style="margin-top:8px" onclick="document.getElementById('modal').classList.remove('on')">Хорошо</button></div>`);
 }
 
