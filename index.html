@@ -1275,7 +1275,7 @@ $('#checkoutBtn').onclick=()=>{
     <h4>Оформить заказ</h4>
     <div class="sum" id="sumBox"></div>
     <div class="grp"><label>Как вас зовут</label><input class="fld" id="fName" placeholder="Имя" autocomplete="name"></div>
-    <div class="grp"><label>Телефон или Telegram</label><input class="fld" id="fPhone" placeholder="+7 ... или @ник" autocomplete="tel"></div>
+    <div class="grp"><label>Телефон</label><input class="fld" id="fPhone" type="tel" inputmode="tel" placeholder="+7 999 123-45-67" autocomplete="tel"></div>
     <div class="grp"><label>Как получить</label>
       <div class="chips" id="getMode">
         <button data-g="pickup" aria-pressed="true">самовывоз</button>
@@ -1299,7 +1299,7 @@ $('#checkoutBtn').onclick=()=>{
         <button data-m="Перевод на карту" aria-pressed="false">перевод на карту</button>
       </div>
     </div>
-    <div class="err" id="fErr">Укажите имя и телефон (или @ник в Telegram)</div>
+    <div class="err" id="fErr">Укажите имя и телефон</div>
     <button class="submit" id="sendBtn" style="margin-top:14px">Отправить заявку</button>
     <div class="note">Напишем, куда перевести предоплату. Без неё заказ не готовим.</div>`);
 
@@ -1336,7 +1336,7 @@ $('#checkoutBtn').onclick=()=>{
 
 async function sendOrder(){
   const name=$('#fName').value.trim(), phone=$('#fPhone').value.trim(), note=$('#fNote').value.trim();
-  const okPhone=phone.replace(/[^\d]/g,'').length>=10||/^@\w{3,}/.test(phone);
+  const okPhone=phone.replace(/[^\d]/g,'').length>=10&&phone.replace(/[^\d]/g,'').length<=15;
   const addr=$('#fAddr')?$('#fAddr').value.trim():'';
   if(name.length<2||!okPhone){$('#fErr').classList.add('on');return;}
   if(mode==='courier'&&(addr.length<6||!delivOk())){
@@ -1545,9 +1545,9 @@ $('#callBtn').onclick=e=>{
   openModal(`<h4>Написать нам</h4>
     <div class="sum">Оставьте имя и телефон, напишем в ответ.</div>
     <div class="grp"><label>Имя</label><input class="fld" id="fName" placeholder="Имя"></div>
-    <div class="grp"><label>Телефон или Telegram</label><input class="fld" id="fPhone" placeholder="+7 ... или @ник"></div>
+    <div class="grp"><label>Телефон</label><input class="fld" id="fPhone" type="tel" inputmode="tel" placeholder="+7 999 123-45-67" autocomplete="tel"></div>
     <div class="grp"><label>Комментарий</label><input class="fld" id="fNote" placeholder="что нужно"></div>
-    <div class="err" id="fErr">Укажите имя и телефон (или @ник в Telegram)</div>
+    <div class="err" id="fErr">Укажите имя и телефон</div>
     <button class="submit" id="sendBtn" style="margin-top:14px">Отправить</button>`);
   $('#sendBtn').onclick=sendOrder;
 };
