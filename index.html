@@ -70,14 +70,14 @@
 }
 /* пустынная: песок и терракота */
 :root[data-theme="desert"]{
-  --bg:#EFE0C6;--bg2:#EFE0C6;--ink:#3A2415;
-  --bg-rgb:239,224,198;--ink-rgb:58,36,21;--accent-rgb:180,83,31;
-  --muted:rgba(58,36,21,.66);--faint:rgba(58,36,21,.46);
-  --line:rgba(58,36,21,.18);--line2:rgba(58,36,21,.34);
-  --gold:#B4531F;--gold2:#8C3D14;--rose:#C97B45;--accent-2:#D98A4B;--btn-ink:#FBF3E4;
-  --glass:rgba(246,236,217,.68);--panel:rgba(247,238,221,.97);--panel2:rgba(247,238,221,.86);
-  --scrim:rgba(58,36,21,.32);
-  --g1:#EFE0C6;--g2:#EAD9BC;--g3:#F3E6CF;--t1:rgba(201,123,69,.14);--t2:rgba(180,83,31,.10);--t3:rgba(140,61,20,.08);--grain:.03;
+  --bg:#1B1410;--bg2:#241A13;--ink:#F7EBD2;
+  --bg-rgb:27,20,16;--ink-rgb:247,235,210;--accent-rgb:242,193,78;
+  --muted:rgba(247,235,210,.62);--faint:rgba(247,235,210,.40);
+  --line:rgba(242,193,78,.20);--line2:rgba(242,193,78,.38);
+  --gold:#F2C14E;--gold2:#C79A2B;--rose:#E0A85C;--accent-2:#F8E1AF;--btn-ink:#1B1410;
+  --glass:rgba(27,20,16,.55);--panel:rgba(33,24,18,.97);--panel2:rgba(33,24,18,.88);
+  --scrim:rgba(8,6,4,.55);
+  --g1:#1B1410;--g2:#221912;--g3:#171009;--t1:rgba(224,168,92,.14);--t2:rgba(242,193,78,.14);--t3:rgba(120,78,40,.18);--grain:.05;
 }
 /* как на устройстве */
 @media(prefers-color-scheme:light){
@@ -176,7 +176,10 @@ html.lg .glass{
 
 /* ───── nav ───── */
 .nav{position:fixed;top:0;left:0;right:0;z-index:40;padding:14px clamp(14px,3vw,34px);
-  display:flex;align-items:center;gap:18px;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
+  display:flex;align-items:center;gap:18px;background:transparent;border-bottom:1px solid transparent;
+  transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1),background .35s,border-color .35s,padding .35s}
+.nav.solid{background:var(--bg);border-bottom-color:var(--line);padding-top:11px;padding-bottom:11px;
+  box-shadow:0 22px 50px -34px rgba(0,0,0,.9)}
 .nav.hide{opacity:0;transform:translateY(-120%)}
 .brand{display:flex;align-items:baseline;gap:8px;font-family:'Cormorant',serif;font-size:19px;letter-spacing:.14em;text-transform:uppercase;padding-left:4px}
 .brand i{font-style:italic;font-size:12px;letter-spacing:.3em;color:var(--gold);text-transform:lowercase;opacity:.85}
@@ -637,7 +640,7 @@ window.__CFG = {
 <style>
 @media(max-width:760px){
   .nav.mopen .navlinks{display:flex;position:absolute;top:58px;left:14px;right:14px;flex-direction:column;gap:0;
-    background:rgba(18,13,16,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+    background:var(--panel);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
     border:1px solid var(--line);border-radius:16px;padding:8px 6px;margin:0}
   .nav.mopen .navlinks a{padding:13px 14px;font-size:12px;letter-spacing:.16em}
   .nav.mopen .burger i:first-child{transform:translateY(2.5px) rotate(45deg)}
@@ -1506,7 +1509,7 @@ function renderOrders(){
 }
 
 /* темы: белая / чёрная / фирменная, по умолчанию как на устройстве */
-const THEMES={marta:{line:'#C0703F',meta:'#0A0806'},desert:{line:'#9A6134',meta:'#EFE0C6'},light:{line:'#000000',meta:'#ffffff'},dark:{line:'#ffffff',meta:'#000000'}};
+const THEMES={marta:{line:'#C0703F',meta:'#0A0806'},desert:{line:'#EBC65C',meta:'#1B1410'},light:{line:'#000000',meta:'#ffffff'},dark:{line:'#ffffff',meta:'#000000'}};
 let themePref=localStorage.getItem('ovt_theme')||'marta';
 const mqDark=matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
@@ -1569,6 +1572,7 @@ let lastY=0;
 addEventListener('scroll',()=>{
   const y=scrollY, nav=$('#nav');
   nav.classList.toggle('hide',y>lastY&&y>180);
+  nav.classList.toggle('solid',y>90);
   lastY=y;
 },{passive:true});
 
