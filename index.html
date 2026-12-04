@@ -618,7 +618,8 @@ html{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
       <div class="lbl" id="admSub">Однажды в Ташкенте · панель заказов</div>
     </div>
     <div style="display:flex;gap:10px">
-      <button class="sw" id="admSample">Демо-заказ</button>
+      <button class="sw" id="admSample">Обновить</button>
+      <button class="sw" id="admOut">Выйти</button>
       <button class="sw" id="admClose">Закрыть ✕</button>
     </div>
   </div>
@@ -1371,58 +1372,124 @@ async function sendOrder(){
     <button class="submit" style="margin-top:8px" onclick="document.getElementById('modal').classList.remove('on')">Хорошо</button></div>`);
 }
 
-/* панель заказов */
+/* панель заказов: вход по e-mail, заказы из Supabase, обновление каждые 20 секунд */
 const adm=$('#admin');
-function openAdmin(){
-  const pass=localStorage.getItem('ovt_adm');
-  if(pass===CFG.adminPass){renderAdmin();adm.classList.add('on');return;}
-  adm.classList.add('on');
+const SB={url:(CFG.supabaseUrl||'').replace(/\/$/,''),key:CFG.supabaseKey||''};
+const SB_ON=!!(SB.url&&SB.key);
+let sess=null;try{sess=JSON.parse(localStorage.getItem('ovt_sess')||'null');}catch(e){sess=null;}
+let ORD=[],admTimer=null;
+
+function saveSess(s){sess=s;if(s)localStorage.setItem('ovt_sess',JSON.stringify(s));else localStorage.removeItem('ovt_sess');}
+function esc(v){return String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+async function sbAuth(path,body){
+  const r=await fetch(SB.url+path,{method:'POST',
+    headers:{'Content-Type':'application/json',apikey:SB.key},body:JSON.stringify(body||{})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error_description||d.msg||d.message||('HTTP '+r.status));
+  return d;
+}
+async function sbLogin(email,pass){
+  const d=await sbAuth('/auth/v1/token?grant_type=password',{email,password:pass});
+  saveSess({access_token:d.access_token,refresh_token:d.refresh_token,
+    expires_at:Date.now()+((d.expires_in||3600)-60)*1000,email});
+}
+async function sbToken(){
+  if(!sess)throw new Error('нет входа');
+  if(sess.expires_at&&Date.now()<sess.expires_at)return sess.access_token;
+  const d=await sbAuth('/auth/v1/token?grant_type=refresh_token',{refresh_token:sess.refresh_token});
+  saveSess({access_token:d.access_token,refresh_token:d.refresh_token||sess.refresh_token,
+    expires_at:Date.now()+((d.expires_in||3600)-60)*1000,email:sess.email});
+  return d.access_token;
+}
+async function sbOrders(){
+  const t=await sbToken();
+  const r=await fetch(SB.url+'/rest/v1/orders?select=*&order=created_at.desc&limit=300',
+    {headers:{apikey:SB.key,Authorization:'Bearer '+t}});
+  if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.message||('HTTP '+r.status));}
+  return r.json();
+}
+async function sbStatus(id,status){
+  const t=await sbToken();
+  const r=await fetch(SB.url+'/rest/v1/orders?id=eq.'+encodeURIComponent(id),{method:'PATCH',
+    headers:{apikey:SB.key,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'return=minimal'},
+    body:JSON.stringify({status})});
+  if(!r.ok)throw new Error('не сохранилось');
+}
+
+function admLoginForm(){
+  clearInterval(admTimer);
+  $('#admSub').textContent='Однажды в Ташкенте · вход в панель';
   $('#admBody').innerHTML=`<div style="max-width:360px">
-    <div class="grp"><label>Пароль панели</label><input class="fld" type="password" id="admPass" placeholder="••••••"></div>
+    <div class="grp"><label>E-mail</label><input class="fld" type="email" id="admEmail" autocomplete="username" placeholder="admin@tashkent.site" value="${sess&&sess.email?esc(sess.email):''}"></div>
+    <div class="grp"><label>Пароль</label><input class="fld" type="password" id="admPass" autocomplete="current-password" placeholder="••••••"></div>
     <button class="submit" id="admGo">Войти</button>
-    <div class="note">Демо-вход. Позже заменим на Supabase Auth: логин и пароль студии.</div></div>`;
-  $('#admGo').onclick=()=>{
-    if($('#admPass').value.trim()===CFG.adminPass){localStorage.setItem('ovt_adm',CFG.adminPass);renderAdmin();}
-    else{$('#admPass').style.borderColor='#F0A9A0';}
+    <div class="note" id="admErr">Заказы видны только вам: панель читает базу после входа.</div></div>`;
+  const go=async()=>{
+    const em=$('#admEmail').value.trim(),pw=$('#admPass').value;
+    if(!em||!pw)return;
+    $('#admGo').disabled=true;$('#admGo').textContent='Проверяем…';
+    try{ await sbLogin(em,pw); await admLoad(); }
+    catch(e){
+      $('#admGo').disabled=false;$('#admGo').textContent='Войти';
+      $('#admErr').textContent='Не пускает: проверьте e-mail и пароль';
+      $('#admErr').style.color='#F0A9A0';
+    }
   };
+  $('#admGo').onclick=go;
+  $('#admPass').onkeydown=e=>{if(e.key==='Enter')go();};
+  $('#admEmail').onkeydown=e=>{if(e.key==='Enter')$('#admPass').focus();};
 }
-$('#admClose').onclick=()=>adm.classList.remove('on');
-$('#admLink').onclick=e=>{e.preventDefault();openAdmin();};
-$('#admSample').onclick=()=>{
-  const all=JSON.parse(localStorage.getItem('ovt_orders')||'[]');
-  all.unshift({id:'demo',created:new Date().toISOString(),name:'Демо Клиент',phone:'+7 900 000-00-00',
-    note:'проверка панели',items:[{name:'Плов по-ташкентски',price:350,qty:2}],total:700,totalTxt:money(700),
-    payment:{mode:'pre',label:'предоплата 50 %',method:'СБП',amount:350},status:'new'});
-  localStorage.setItem('ovt_orders',JSON.stringify(all));renderAdmin();
-};
-function renderAdmin(){
-  const all=JSON.parse(localStorage.getItem('ovt_orders')||'[]');
-  $('#admSub').textContent=`Однажды в Ташкенте · ${all.length} заказ(ов) · ${CFG.supabaseUrl?'Supabase подключён':'демо-режим, заказы в этом браузере'}`;
-  if(!all.length){
-    $('#admBody').innerHTML='<div class="empty">Заказов пока нет. Нажмите «Демо-заказ», чтобы увидеть, как это выглядит.</div>';
-    return;
+
+async function admLoad(){
+  if(!SB_ON){$('#admSub').textContent='Однажды в Ташкенте · панель';$('#admBody').innerHTML='<div class="empty">Supabase не подключён, заказы некуда сохранять.</div>';return;}
+  if(!sess){admLoginForm();return;}
+  try{ ORD=await sbOrders(); }
+  catch(e){
+    if(/jwt|token|expired|нет входа/i.test(e.message)){saveSess(null);admLoginForm();return;}
+    $('#admBody').innerHTML='<div class="empty">Не удалось загрузить заказы: '+esc(e.message)+'</div>';return;
   }
-  $('#admBody').innerHTML=`<table class="orders"><thead><tr>
-    <th>Когда</th><th>Клиент</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th></th></tr></thead><tbody>
-    ${all.map(o=>`<tr>
-      <td>${new Date(o.created).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>
-      <td><strong style="font-weight:400">${o.name}</strong><small>${o.phone}</small>${o.note?`<small style="color:var(--muted)">${o.note}</small>`:''}</td>
-      <td>${o.items.map(i=>`${i.name} × ${i.qty}<small>${money(i.price*i.qty)}</small>`).join('')}</td>
-      <td>${o.totalTxt||(o.total?money(o.total):'—')}${o.delivery?`<small>${o.delivery.label}${o.delivery.address?' · '+o.delivery.address:''}${o.delivery.cost?' · '+money(o.delivery.cost):''}</small>`:''}${o.payment?`<small>${o.payment.label} · ${o.payment.method}${o.payment.amount?' · '+money(o.payment.amount):''}</small>`:''}</td>
-      <td><button class="st ${o.status==='done'?'done':o.status==='work'?'work':''}" data-id="${o.id}">${o.status==='done'?'готов':o.status==='work'?'в работе':'новый'}</button></td>
-      <td><button class="del" data-del="${o.id}" style="font-size:10px;color:var(--faint)">удалить</button></td>
-    </tr>`).join('')}</tbody></table>`;
-  $$('#admBody [data-id]').forEach(b=>b.onclick=()=>cycleStatus(b.dataset.id));
-  $$('#admBody [data-del]').forEach(b=>b.onclick=()=>{
-    localStorage.setItem('ovt_orders',JSON.stringify(all.filter(o=>o.id!==b.dataset.del)));
-    renderAdmin();
-  });
+  renderOrders();
+  clearInterval(admTimer);
+  admTimer=setInterval(()=>{if(!document.hidden&&adm.classList.contains('on'))admLoad();},20000);
 }
-function cycleStatus(id){
-  const all=JSON.parse(localStorage.getItem('ovt_orders')||'[]');
-  const o=all.find(x=>x.id===id); if(!o)return;
-  o.status=o.status==='new'?'work':o.status==='work'?'done':'new';
-  localStorage.setItem('ovt_orders',JSON.stringify(all));renderAdmin();
+
+function openAdmin(){
+  adm.classList.add('on');
+  if(SB_ON&&sess)admLoad(); else if(SB_ON)admLoginForm(); else admLoad();
+}
+$('#admClose').onclick=()=>{adm.classList.remove('on');clearInterval(admTimer);};
+$('#admLink').onclick=e=>{e.preventDefault();openAdmin();};
+$('#admSample').onclick=()=>{if(sess)admLoad();else admLoginForm();};
+$('#admOut').onclick=()=>{saveSess(null);ORD=[];admLoginForm();};
+
+function stName(s){return s==='done'?'выдан':s==='work'?'в работе':s==='cancel'?'отменён':'новый';}
+function rowHtml(o){
+  const items=Array.isArray(o.items)?o.items:[];
+  const when=o.created_at?new Date(o.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  const pay=o.payment||{},dl=o.delivery||{};
+  return `<tr>
+    <td>${when}</td>
+    <td><strong style="font-weight:400">${esc(o.client_name)}</strong><small><a href="tel:${esc((o.client_contact||'').replace(/[^\d+]/g,''))}" style="color:var(--gold)">${esc(o.client_contact)}</a></small>${o.comment?`<small style="color:var(--muted)">${esc(o.comment)}</small>`:''}</td>
+    <td>${items.map(i=>`${esc(i.name)} × ${i.qty||1}<small>${money((i.price||0)*(i.qty||1))}</small>`).join('')}</td>
+    <td>${o.total?money(o.total):'—'}${dl.label?`<small>${esc(dl.label)}${dl.address?' · '+esc(dl.address):''}${dl.cost?' · '+money(dl.cost):''}</small>`:''}${pay.label?`<small>${esc(pay.label)}${pay.method?' · '+esc(pay.method):''}${pay.amount?' · '+money(pay.amount):''}</small>`:''}</td>
+    <td><button class="st ${o.status==='done'?'done':o.status==='work'?'work':''}" data-id="${esc(o.id)}">${stName(o.status)}</button></td>
+  </tr>`;
+}
+function renderOrders(){
+  const n=ORD.length,newN=ORD.filter(o=>o.status==='new').length;
+  $('#admSub').textContent=`Однажды в Ташкенте · ${n} заказ(ов), новых ${newN} · обновлено ${new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`;
+  if(!n){$('#admBody').innerHTML='<div class="empty">Заказов пока нет. Как только гость оформит заказ, он появится здесь, страницу обновлять не надо.</div>';return;}
+  $('#admBody').innerHTML=`<table class="orders"><thead><tr>
+    <th>Когда</th><th>Клиент</th><th>Заказ</th><th>Сумма</th><th>Статус</th></tr></thead>
+    <tbody>${ORD.map(rowHtml).join('')}</tbody></table>`;
+  $$('#admBody [data-id]').forEach(b=>b.onclick=async()=>{
+    const o=ORD.find(x=>x.id===b.dataset.id); if(!o)return;
+    const next=o.status==='new'?'work':o.status==='work'?'done':'new';
+    b.textContent='…';
+    try{ await sbStatus(o.id,next); o.status=next; renderOrders(); }
+    catch(e){ b.textContent=stName(o.status); }
+  });
 }
 
 /* темы: белая / чёрная / фирменная, по умолчанию как на устройстве */
